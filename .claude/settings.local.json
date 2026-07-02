@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(cd \"C:\\\\Users\\\\admin\\\\Documents\\\\Git\\\\Athostrade\"; pnpm approve-builds --yes 2>&1; Write-Host \"EXIT:$LASTEXITCODE\")",
+      "PowerShell(cd \"C:\\\\Users\\\\admin\\\\Documents\\\\Git\\\\Athostrade\"; $env:FORCE_COLOR=0; pnpm dev)",
+      "Read(//c/Users/admin/AppData/Local/Temp/claude/C--Users-admin-Documents-Git-Athostrade/ccd627ce-3143-46de-b801-1f5810b47a6d/tasks/**)"
+    ]
+  }
+}
