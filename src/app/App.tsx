@@ -169,7 +169,7 @@ function Hero() {
                 className="text-white/85 text-[13px] sm:text-[15px] leading-relaxed max-w-[420px]"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
               >
-                Athos Trading Group (ATG) is an international trading and services organisation supporting partnerships across healthcare supply.
+                Athos Trading Group (ATG) is an international trading and services organisation supporting partnerships across healthcare supply, technology services and global trade. Through a network of partners across the Middle East, Europe, Africa, Asia and USA. Athos connects organisations seeking reliable collaboration, market development and project support.
               </p>
 
               <div className="shrink-0">
