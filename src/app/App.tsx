@@ -1,6 +1,24 @@
-import { useState, useRef, useLayoutEffect, useEffect } from "react";
-import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
-import { Menu, X, MapPin, Mail, Phone, ArrowRight, Calendar } from "lucide-react";
+import {
+  useState,
+  useRef,
+  useLayoutEffect,
+  useEffect,
+  createContext,
+  useContext,
+  useCallback,
+} from "react";
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+  useReducedMotion,
+  useMotionValue,
+  useSpring,
+  useInView,
+  type MotionValue,
+} from "motion/react";
+import { Menu, X, MapPin, Mail, Phone, ArrowRight, Calendar, Search, Users, ShieldCheck, Truck, HeartHandshake } from "lucide-react";
 import useEmblaCarousel from "embla-carousel-react";
 
 import imgHero from "@/imports/MacBookAir5/dff8c6c3fde072ecfc00eb1bf4159257576f33d6.png";
@@ -32,6 +50,129 @@ import imgWhyExpertise from "@/imports/MacBookAir5/imgSectorMedical.png"; // mic
 // ─── Design tokens ────────────────────────────────────────────────────────────
 // navy: #0b1f3a  dark-blue: #02086a  sky: #00aeee  gold: #c8a96a  cream: #fff3d9
 
+// Shared easing — matches the CSS cubic-bezier used for hover transitions.
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+/** Entrance animations start from opacity:0, so if the in-view trigger never
+ *  fires the content would stay invisible forever. This releases the hidden
+ *  state after a grace period no matter what, so content is never lost. */
+const REVEAL_FAILSAFE_MS = 2500;
+
+function useRevealTrigger(ref: React.RefObject<Element | null>, amount: number) {
+  const inView = useInView(ref, { once: true, amount });
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setExpired(true), REVEAL_FAILSAFE_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  return inView || expired;
+}
+
+/** Fades + lifts children into view once they enter the viewport. */
+function Reveal({
+  children,
+  delay = 0,
+  y = 28,
+  className = "",
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  y?: number;
+  className?: string;
+}) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const show = useRevealTrigger(ref, 0.2);
+
+  return (
+    <motion.div
+      ref={ref}
+      className={className}
+      initial={reduce ? false : { opacity: 0, y }}
+      animate={show ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.7, delay, ease: EASE }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Parent that staggers its motion children as the group scrolls in. */
+function Stagger({
+  children,
+  className = "",
+  gap = 0.1,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  gap?: number;
+}) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const show = useRevealTrigger(ref, 0.15);
+
+  return (
+    <motion.div
+      ref={ref}
+      className={className}
+      initial={reduce ? false : "hidden"}
+      animate={show ? "show" : "hidden"}
+      variants={{ show: { transition: { staggerChildren: gap } } }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+const staggerItem = {
+  hidden: { opacity: 0, y: 26, scale: 0.98 },
+  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease: EASE } },
+};
+
+/** Full-screen brand preloader shown for ~1s on first paint.
+ *  The click-through wrapper lives OUTSIDE AnimatePresence on purpose:
+ *  AnimatePresence re-renders the element it captured before `done` flipped,
+ *  so a class keyed on `done` would never reach the exiting copy. Keeping it
+ *  on a live wrapper means a stalled exit can never swallow clicks. */
+function Preloader({ done }: { done: boolean }) {
+  const reduce = useReducedMotion();
+  return (
+    <div className={`fixed inset-0 z-[100] ${done ? "pointer-events-none" : ""}`}>
+      <AnimatePresence>
+        {!done && (
+          <motion.div
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ background: "linear-gradient(150deg, #02086a 0%, #0b1f3a 100%)" }}
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.5, ease: EASE }}
+          >
+            <div className="flex flex-col items-center gap-6">
+              <motion.img
+                src={imgFooterLogo}
+                alt="Athos Trading Group"
+                className="w-[130px] object-contain"
+                initial={reduce ? false : { opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.6, ease: EASE }}
+              />
+              <div
+                className="atg-spin w-8 h-8 rounded-full"
+                style={{
+                  border: "2px solid rgba(255,255,255,0.15)",
+                  borderTopColor: "#00aeee",
+                }}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function SectionLabel({ text, dark = false }: { text: string; dark?: boolean }) {
   return (
     <p
@@ -43,104 +184,269 @@ function SectionLabel({ text, dark = false }: { text: string; dark?: boolean }) 
   );
 }
 
-function GoldButton({ children }: { children: React.ReactNode }) {
+/** Primary CTA — opens the contact dialog unless an onClick is supplied. */
+function GoldButton({
+  children,
+  onClick,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+}) {
+  const openContact = useContactModal();
   return (
     <button
-      className="px-8 py-3 rounded-full text-white text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90 active:opacity-80"
+      type="button"
+      onClick={onClick ?? openContact}
+      className="atg-shine atg-focus relative overflow-hidden px-8 py-3 rounded-full text-white text-sm font-semibold whitespace-nowrap
+                 transition-all duration-300 ease-out will-change-transform
+                 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-8px_rgba(200,169,106,0.75)]
+                 active:translate-y-0 active:scale-[0.98]"
       style={{ background: "#c8a96a", fontFamily: "'Raleway', sans-serif" }}
     >
-      {children}
+      <span className="relative z-10">{children}</span>
     </button>
   );
 }
 
-function WhiteButton({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
+/** Secondary CTA — also opens the contact dialog unless an onClick is given. */
+function WhiteButton({
+  children,
+  dark = false,
+  onClick,
+}: {
+  children: React.ReactNode;
+  dark?: boolean;
+  onClick?: () => void;
+}) {
+  const openContact = useContactModal();
   return (
     <button
-      className={`px-8 py-3 rounded-full text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90 active:opacity-80 ${dark ? "bg-white text-[#202151]" : "bg-white text-black"}`}
+      type="button"
+      onClick={onClick ?? openContact}
+      className={`atg-shine atg-focus relative overflow-hidden px-8 py-3 rounded-full text-sm font-semibold whitespace-nowrap
+                  transition-all duration-300 ease-out will-change-transform
+                  hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-8px_rgba(0,174,238,0.65)]
+                  active:translate-y-0 active:scale-[0.98]
+                  ${dark ? "bg-white text-[#202151]" : "bg-white text-black"}`}
       style={{ fontFamily: "'Raleway', sans-serif" }}
     >
-      {children}
+      <span className="relative z-10">{children}</span>
     </button>
   );
 }
 
 // ─── Navbar ───────────────────────────────────────────────────────────────────
+// Nav label → the section id it scrolls to. Kept next to the sections that
+// carry the matching `data-section` id so the two stay in sync.
+const NAV_LINKS = [
+  { label: "Home", id: "home" },
+  { label: "About", id: "about" },
+  { label: "Core Activities", id: "core-activities" },
+  { label: "Partnership Network", id: "partnership-network" },
+  { label: "Contact", id: "contact" },
+] as const;
+
+/** Highlights whichever section currently occupies the top of the viewport. */
+function useActiveSection() {
+  const [active, setActive] = useState<string>(NAV_LINKS[0].id);
+
+  useEffect(() => {
+    const sections = NAV_LINKS.map((l) => document.getElementById(l.id)).filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (!sections.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        // Pick the entry closest to the top of the viewport that is visible.
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      // Band just under the navbar — a section is "active" while it crosses it.
+      { rootMargin: "-88px 0px -55% 0px", threshold: 0 },
+    );
+
+    sections.forEach((s) => observer.observe(s));
+    return () => observer.disconnect();
+  }, []);
+
+  return active;
+}
+
 function Navbar() {
   const [open, setOpen] = useState(false);
-  const links = ["Home", "About", "Core Activities", "Partnership Network", "Contact"];
+  const active = useActiveSection();
+
+  const reduce = useReducedMotion();
 
   return (
-    <header className="bg-white">
+    <header className="bg-white sticky top-0 z-50 border-b border-transparent backdrop-blur-md bg-white/90">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 flex items-center justify-between h-[80px]">
         {/* Logo */}
-        <div className="h-[48px] w-[110px] shrink-0">
+        <motion.div
+          className="h-[48px] w-[110px] shrink-0"
+          initial={reduce ? false : { opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: EASE }}
+        >
           <img src={imgLogo} alt="Athos Trading Group" className="h-full w-full object-contain" />
-        </div>
+        </motion.div>
 
         {/* Desktop nav */}
         <nav className="hidden lg:flex items-center gap-8">
-          {links.map((l) => (
-            <a
-              key={l}
-              href="#"
-              className="text-[#0b1f3a] text-sm font-medium hover:text-[#c8a96a] transition-colors"
-              style={{ fontFamily: "'Raleway', sans-serif" }}
-            >
-              {l}
-            </a>
-          ))}
+          {NAV_LINKS.map((l, i) => {
+            const isActive = active === l.id;
+            return (
+              <motion.a
+                key={l.id}
+                href={`#${l.id}`}
+                aria-current={isActive ? "true" : undefined}
+                className={`atg-underline atg-focus relative rounded-sm text-sm font-medium transition-colors duration-300
+                            ${isActive ? "text-[#02086a] font-semibold" : "text-[#0b1f3a] hover:text-[#02086a]"}`}
+                style={{ fontFamily: "'Raleway', sans-serif" }}
+                initial={reduce ? false : { opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.06 * i, ease: EASE }}
+              >
+                {l.label}
+                {/* Active indicator — slides between links via a shared layoutId */}
+                {isActive && (
+                  <motion.span
+                    layoutId="nav-active"
+                    className="absolute -bottom-1 left-0 right-0 h-[2px] rounded-full"
+                    style={{ background: "linear-gradient(90deg, #02086a, #00aeee)" }}
+                    transition={{ duration: reduce ? 0 : 0.4, ease: EASE }}
+                  />
+                )}
+              </motion.a>
+            );
+          })}
         </nav>
 
         {/* Desktop CTA */}
-        <div className="hidden lg:block">
+        <motion.div
+          className="hidden lg:block"
+          initial={reduce ? false : { opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.35, ease: EASE }}
+        >
           <GoldButton>Get in Touch</GoldButton>
-        </div>
+        </motion.div>
 
         {/* Mobile hamburger */}
         <button
-          className="lg:hidden text-[#0b1f3a] p-2"
+          className="atg-focus lg:hidden text-[#0b1f3a] p-2 rounded-md transition-transform duration-200 active:scale-90"
           onClick={() => setOpen(!open)}
           aria-label="Toggle menu"
+          aria-expanded={open}
         >
-          {open ? <X size={24} /> : <Menu size={24} />}
+          <motion.span
+            key={open ? "close" : "open"}
+            initial={reduce ? false : { rotate: -90, opacity: 0 }}
+            animate={{ rotate: 0, opacity: 1 }}
+            transition={{ duration: 0.25, ease: EASE }}
+            className="block"
+          >
+            {open ? <X size={24} /> : <Menu size={24} />}
+          </motion.span>
         </button>
       </div>
 
-      {/* Mobile menu */}
-      {open && (
-        <div className="lg:hidden bg-white border-t border-gray-100 px-4 py-6 flex flex-col gap-4">
-          {links.map((l) => (
-            <a
-              key={l}
-              href="#"
-              className="text-[#0b1f3a] text-base font-medium py-2 border-b border-gray-100"
-              style={{ fontFamily: "'Raleway', sans-serif" }}
-              onClick={() => setOpen(false)}
-            >
-              {l}
-            </a>
-          ))}
-          <div className="pt-2">
-            <GoldButton>Get in Touch</GoldButton>
-          </div>
-        </div>
-      )}
+      {/* Mobile menu — slide + fade */}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            className="lg:hidden bg-white border-t border-gray-100 overflow-hidden"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.35, ease: EASE }}
+          >
+            <div className="px-4 py-6 flex flex-col gap-4">
+              {NAV_LINKS.map((l, i) => {
+                const isActive = active === l.id;
+                return (
+                  <motion.a
+                    key={l.id}
+                    href={`#${l.id}`}
+                    aria-current={isActive ? "true" : undefined}
+                    className={`atg-focus rounded-sm text-base py-2 border-b border-gray-100 transition-colors duration-200
+                                ${isActive
+                                  ? "text-[#02086a] font-semibold border-l-[3px] border-l-[#00aeee] pl-3"
+                                  : "text-[#0b1f3a] font-medium hover:text-[#02086a]"}`}
+                    style={{ fontFamily: "'Raleway', sans-serif" }}
+                    onClick={() => setOpen(false)}
+                    initial={reduce ? false : { opacity: 0, x: -12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.3, delay: 0.05 * i, ease: EASE }}
+                  >
+                    {l.label}
+                  </motion.a>
+                );
+              })}
+              <div className="pt-2">
+                <GoldButton>Get in Touch</GoldButton>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }
 
 // ─── Hero ─────────────────────────────────────────────────────────────────────
 function Hero() {
+  const reduce = useReducedMotion();
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // Cursor-follow parallax — spring-smoothed so it never feels twitchy.
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 60, damping: 20, mass: 0.6 });
+  const sy = useSpring(my, { stiffness: 60, damping: 20, mass: 0.6 });
+
+  // Background drifts a little further than the glow for a layered feel.
+  const bgX = useTransform(sx, [-0.5, 0.5], [-14, 14]);
+  const bgY = useTransform(sy, [-0.5, 0.5], [-10, 10]);
+  const glowX = useTransform(sx, [-0.5, 0.5], [26, -26]);
+  const glowY = useTransform(sy, [-0.5, 0.5], [18, -18]);
+
+  function handleMouseMove(e: React.MouseEvent<HTMLElement>) {
+    if (reduce) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    mx.set((e.clientX - r.left) / r.width - 0.5);
+    my.set((e.clientY - r.top) / r.height - 0.5);
+  }
+
+  function handleMouseLeave() {
+    mx.set(0);
+    my.set(0);
+  }
+
   return (
     <div className="px-3 sm:px-5 lg:px-6 pb-0">
-      <section className="relative min-h-[440px] sm:min-h-[520px] lg:min-h-0 lg:h-[calc(100vh-80px)] overflow-hidden flex flex-col rounded-[20px] sm:rounded-[30px] lg:rounded-[43px]">
-        {/* Background */}
-        <img
+      <section
+        id="home"
+        data-section
+        ref={sectionRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className="relative min-h-[440px] sm:min-h-[520px] lg:min-h-0 lg:h-[calc(100vh-80px)] overflow-hidden flex flex-col rounded-[20px] sm:rounded-[30px] lg:rounded-[43px]"
+      >
+        {/* Background — slight parallax drift + slow entrance zoom */}
+        <motion.img
           src={imgHeroRef}
           alt=""
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className="absolute inset-0 w-full h-full object-cover object-center will-change-transform"
+          style={{ x: bgX, y: bgY, scale: 1.06 }}
+          initial={reduce ? false : { scale: 1.16, opacity: 0 }}
+          animate={{ scale: 1.06, opacity: 1 }}
+          transition={{ duration: 1.4, ease: EASE }}
         />
+
         {/* Bottom fade overlay */}
         <div
           className="absolute inset-0 pointer-events-none"
@@ -150,33 +456,75 @@ function Hero() {
           }}
         />
 
+        {/* Floating decorative orbs — follow the cursor faintly */}
+        <motion.div
+          className="atg-float absolute top-[12%] right-[14%] w-[260px] h-[260px] rounded-full pointer-events-none blur-[2px]"
+          style={{
+            x: glowX,
+            y: glowY,
+            background: "radial-gradient(circle, rgba(0,174,238,0.28), transparent 68%)",
+          }}
+        />
+        <motion.div
+          className="atg-float-slow absolute bottom-[18%] right-[32%] w-[180px] h-[180px] rounded-full pointer-events-none blur-[2px]"
+          style={{
+            x: glowY,
+            y: glowX,
+            background: "radial-gradient(circle, rgba(255,255,255,0.14), transparent 70%)",
+          }}
+        />
+
         {/* Content distributed top → bottom */}
         <div className="relative z-10 flex-1 flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-9 sm:pt-12 lg:pt-14 pb-9 sm:pb-12 lg:pb-14">
 
-          {/* Headline near the top */}
-          <h1
-            className="text-white text-[30px] sm:text-[44px] lg:text-[54px] font-medium leading-[1.12] max-w-[440px] lg:max-w-[720px]"
-            style={{ fontFamily: "'Raleway', sans-serif", letterSpacing: "-0.015em" }}
-          >
-            International Trade &amp; Strategic Partnerships
-          </h1>
+          {/* Headline near the top — soft pulsing glow behind it */}
+          <div className="relative max-w-[440px] lg:max-w-[720px]">
+            <div
+              className="atg-glow-pulse absolute -inset-x-8 -inset-y-6 pointer-events-none blur-[42px] -z-10"
+              style={{
+                background:
+                  "radial-gradient(60% 60% at 25% 45%, rgba(0,174,238,0.5), transparent 72%)",
+              }}
+            />
+            <motion.h1
+              className="relative text-white text-[30px] sm:text-[44px] lg:text-[54px] font-medium leading-[1.12]"
+              style={{
+                fontFamily: "'Raleway', sans-serif",
+                letterSpacing: "-0.015em",
+                textShadow: "0 0 38px rgba(0,174,238,0.35)",
+              }}
+              initial={reduce ? false : { opacity: 0, y: 26 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.85, delay: 0.15, ease: EASE }}
+            >
+              International Trade &amp; Strategic Partnerships
+            </motion.h1>
+          </div>
 
           {/* Bottom block: divider + subtitle + button */}
-          <div>
-            <div className="mb-5 w-full h-px bg-white/30" />
+          <motion.div
+            initial={reduce ? false : "hidden"}
+            animate="show"
+            variants={{ show: { transition: { staggerChildren: 0.12, delayChildren: 0.45 } } }}
+          >
+            <motion.div
+              className="mb-5 w-full h-px bg-white/30 origin-left"
+              variants={{ hidden: { scaleX: 0, opacity: 0 }, show: { scaleX: 1, opacity: 1, transition: { duration: 0.8, ease: EASE } } }}
+            />
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5 sm:gap-10">
-              <p
+              <motion.p
                 className="text-white/85 text-[13px] sm:text-[15px] leading-relaxed max-w-[420px]"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
+                variants={staggerItem}
               >
                 Athos Trading Group (ATG) is an international trading and services organisation supporting partnerships across healthcare supply, technology services and global trade. Through a network of partners across the Middle East, Europe, Africa, Asia and USA. Athos connects organisations seeking reliable collaboration, market development and project support.
-              </p>
+              </motion.p>
 
-              <div className="shrink-0">
+              <motion.div className="shrink-0" variants={staggerItem}>
                 <WhiteButton dark>Explore Partnerships</WhiteButton>
-              </div>
+              </motion.div>
             </div>
-          </div>
+          </motion.div>
 
         </div>
       </section>
@@ -196,8 +544,8 @@ function RevealWord({
 }) {
   const color = useTransform(progress, range, ["#c4c4c4", "#0b1f3a"]);
   return (
-    <motion.span style={{ color }} className="transition-colors">
-      {children}{" "}
+    <motion.span style={{ color }} className="transition-colors mr-[0.27em]">
+      {children}
     </motion.span>
   );
 }
@@ -242,13 +590,14 @@ function About() {
   ];
 
   return (
-    <section className="bg-white py-16 lg:py-20">
+    <section id="about" data-section className="bg-white py-16 lg:py-20">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
 
-        {/* Top row: label + heading on left, description on right */}
-        <div className="flex flex-col lg:flex-row gap-8 lg:gap-16 items-start">
-          {/* Left: label + heading */}
-          <div className="lg:w-[45%]">
+        {/* Text left, image right */}
+        <div className="flex flex-col lg:flex-row gap-10 lg:gap-16 items-center">
+
+          {/* Left: label → heading → subhead → description */}
+          <Reveal className="lg:w-[55%]">
             <SectionLabel text="About Athos Trading Group" />
             <h2
               className="mt-4 text-[28px] sm:text-[32px] lg:text-[35px] font-medium leading-[1.3] bg-clip-text text-transparent"
@@ -257,52 +606,42 @@ function About() {
                 backgroundImage: "linear-gradient(90deg, #02086a, #00aeee)",
               }}
             >
-              Practical Solutions for International Markets
+              Connecting Innovation with Global Opportunity
             </h2>
-          </div>
-
-          {/* Right: description — animated gray → navy reveal on scroll */}
-          <div className="lg:w-[55%] lg:pt-1">
-            <ScrollReveal
-              text="Athos Trading Group supports organisations looking to develop opportunities across international markets. The group works with manufacturers, service providers and institutional partners to facilitate collaboration and coordinate projects."
-              className="text-[17px] sm:text-[20px] lg:text-[22px] leading-[1.6] font-medium flex flex-wrap"
-              style={{ fontFamily: "'Open Sans', sans-serif" }}
-            />
-          </div>
-        </div>
-
-        {/* Stats — 2 cols on mobile, 4 across on larger screens */}
-        <div className="mt-12 lg:mt-14 grid grid-cols-2 sm:flex sm:flex-row">
-          {stats.map((s, i) => (
-            <div
-              key={i}
-              className={`flex sm:flex-1 items-start py-6 sm:py-0 ${
-                i % 2 === 0
-                  ? "pr-5 border-r border-[#e5e5e5] sm:border-r-0 sm:pr-0"
-                  : "pl-5 sm:pl-0"
-              } ${i < 2 ? "border-b border-[#e5e5e5] sm:border-b-0" : ""}`}
+            <p
+              className="mt-5 pl-5 border-l-[3px] text-[16px] sm:text-[17px] leading-[1.65] font-semibold text-[#02086a]"
+              style={{ fontFamily: "'Open Sans', sans-serif", borderColor: "#00aeee" }}
             >
-              {/* Vertical divider before each item (except the first) — desktop */}
-              {i > 0 && (
-                <div className="hidden sm:block w-px self-stretch bg-[#d0d0d0] mx-6 lg:mx-10 shrink-0" />
-              )}
-              <div className="flex flex-col gap-2">
-                <span
-                  className="text-sm font-semibold text-black whitespace-nowrap"
-                  style={{ fontFamily: "'Open Sans', sans-serif" }}
-                >
-                  {s.label}
-                </span>
-                <span
-                  className="text-[72px] sm:text-[80px] lg:text-[90px] font-medium leading-none text-[#02086a]"
-                  style={{ fontFamily: "'Raleway', sans-serif", letterSpacing: "-0.02em" }}
-                >
-                  {s.value}
-                </span>
-              </div>
+              We build strategic partnerships, unlock international markets and accelerate commercial growth across industries.
+            </p>
+
+            {/* Description — animated gray → navy reveal on scroll */}
+            <div className="mt-6">
+              <ScrollReveal
+                text="Athos Trading Group supports organisations looking to develop opportunities across international markets. The group works with manufacturers, service providers and institutional partners to facilitate collaboration, coordinate projects and support business development across healthcare, technology and trade sectors. Athos focuses on building strong professional relationships and delivering practical solutions for partners operating across multiple regions."
+                className="text-[15px] sm:text-[16px] leading-[1.75] flex flex-wrap"
+                style={{ fontFamily: "'Open Sans', sans-serif" }}
+              />
             </div>
-          ))}
+          </Reveal>
+
+          {/* Right: image */}
+          <Reveal className="w-full lg:w-[45%]" delay={0.15}>
+            <div className="group relative rounded-[20px] overflow-hidden h-[280px] sm:h-[360px] lg:h-[440px]
+                            shadow-[0_8px_30px_-14px_rgba(2,8,106,0.35)]
+                            transition-shadow duration-500 hover:shadow-[0_18px_48px_-16px_rgba(0,174,238,0.45)]">
+              <img
+                src={imgPartnerBg}
+                alt="Global partnership network"
+                loading="lazy"
+                className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+            </div>
+          </Reveal>
+
         </div>
+
+        {/* Stats hidden */}
 
       </div>
     </section>
@@ -312,58 +651,208 @@ function About() {
 // ─── Core Activities ──────────────────────────────────────────────────────────
 function CoreActivities() {
   const cards = [
-    { img: imgCard1, label: "Healthcare Partnerships" },
-    { img: imgCard2, label: "Technology Services" },
-    { img: imgCard3, label: "International Trade" },
-    { img: imgCard4, label: "Strategic Partnerships" },
+    {
+      img: imgCard1,
+      label: "Healthcare Partnerships",
+      hover: {
+        title: "Healthcare Partnerships",
+        desc: "Athos Trading Group supports healthcare initiatives by working with manufacturers, distributors and institutional partners involved in medical supply and healthcare projects.",
+      },
+    },
+    {
+      img: imgCard2,
+      label: "Technology Services",
+      hover: {
+        title: "Technology Services",
+        desc: "Athos Trading Group supports organisations requiring technology expertise and project coordination across software development, networking and digital infrastructure and resources.",
+        bulletPrefix: "Technology services may include:",
+        bullets: [
+          "Software and application development",
+          "Web platform development",
+          "IT infrastructure and networking services",
+          "Technical project coordination",
+          "Remote technical support",
+        ],
+      },
+    },
+    {
+      img: imgCard3,
+      label: "International Trade",
+      hover: {
+        title: "International Trade",
+        desc: "Athos Trading Group facilitates commercial relationships across selected consumer and specialty product sectors and Infrastructure projects, supporting market entry and commercial growth in international markets.",
+      },
+    },
+    {
+      img: imgCard4,
+      label: "Partnership Network",
+      hover: {
+        title: "Partnership Network",
+        desc: "Athos Trading Group collaborates with a network of partners across healthcare supply, technology services, international trade and market development initiatives.",
+        subDesc: "Through these collaborations, Athos supports project coordination and crossborder commercial relationships for organisations seeking reliable international partners.",
+      },
+    },
   ];
 
+  const [flippedCard, setFlippedCard] = useState<number | null>(null);
+  const isTouch = useRef(false);
+
+  function onTouchStart() { isTouch.current = true; }
+  function onMouseEnter(i: number) { if (!isTouch.current) setFlippedCard(i); }
+  function onMouseLeave() { if (!isTouch.current) setFlippedCard(null); }
+  function onCardClick(i: number) {
+    if (isTouch.current) setFlippedCard(prev => (prev === i ? null : i));
+    isTouch.current = false;
+  }
+
   return (
-    <section className="bg-white py-16 lg:py-20">
+    <section id="core-activities" data-section className="bg-white py-16 lg:py-20">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
         {/* Header */}
-        <div className="text-center mb-10">
+        <Reveal className="text-center mb-10">
           <SectionLabel text="Core Activities" />
           <h2
-            className="mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
+            className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.2] bg-clip-text text-transparent whitespace-nowrap"
             style={{
               fontFamily: "'Raleway', sans-serif",
-              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee)",
+              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee, #02086a)",
               letterSpacing: "-0.01em",
             }}
           >
-            Building Strong Partnerships<br className="hidden sm:block" /> Across Global Sectors
+            Building Strong Partnerships Across Global Sectors
           </h2>
-        </div>
+          <p
+            className="mt-4 text-[15px] sm:text-[16px] leading-[1.7] text-[#555]"
+            style={{ fontFamily: "'Open Sans', sans-serif" }}
+          >
+            ATG operates across four specialist sectors, connecting manufacturers, distributors and institutional partners with market access, project coordination and commercial support.
+          </p>
+        </Reveal>
 
         {/* Cards grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+        <Stagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5" gap={0.12}>
           {cards.map((c, i) => (
-            <div key={i} className="relative rounded-[20px] overflow-hidden h-[280px] sm:h-[340px] lg:h-[447px] group">
-              <img
-                src={c.img}
-                alt={c.label}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              {/* Bottom blur overlay */}
-              <div className="absolute bottom-0 left-0 right-0 h-[90px] backdrop-blur-[9px] bg-black/30 flex items-center justify-center">
-                <p
-                  className="text-white text-[18px] sm:text-[20px] font-normal text-center px-4"
-                  style={{ fontFamily: "'Open Sans', sans-serif" }}
+            <motion.div
+              key={i}
+              variants={staggerItem}
+              className="relative h-[400px] sm:h-[340px] lg:h-[447px] cursor-pointer"
+              style={{ perspective: "1200px" }}
+              onTouchStart={onTouchStart}
+              onMouseEnter={() => onMouseEnter(i)}
+              onMouseLeave={onMouseLeave}
+              onClick={() => onCardClick(i)}
+            >
+              {/* Flip container */}
+              <div
+                className="relative w-full h-full transition-transform duration-700 ease-in-out"
+                style={{
+                  transformStyle: "preserve-3d",
+                  transform: flippedCard === i ? "rotateY(180deg)" : "rotateY(0deg)",
+                }}
+              >
+
+                {/* ── FRONT ── */}
+                <div
+                  className="absolute inset-0 rounded-[20px] overflow-hidden"
+                  style={{ backfaceVisibility: "hidden" }}
                 >
-                  {c.label}
-                </p>
+                  <img
+                    src={c.img}
+                    alt={c.label}
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  {/* Bottom label bar */}
+                  <div className="absolute bottom-0 left-0 right-0 h-[90px] backdrop-blur-[9px] bg-black/30 flex items-center justify-center">
+                    <p
+                      className="text-white text-[18px] sm:text-[20px] font-normal text-center px-4"
+                      style={{ fontFamily: "'Open Sans', sans-serif" }}
+                    >
+                      {c.label}
+                    </p>
+                  </div>
+                  {/* Arrow */}
+                  <div className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white flex items-center justify-center">
+                    <ArrowRight size={18} className="text-black" />
+                  </div>
+                </div>
+
+                {/* ── BACK — blue glass blur ── */}
+                <div
+                  className="absolute inset-0 rounded-[20px] overflow-hidden flex flex-col"
+                  style={{
+                    backfaceVisibility: "hidden",
+                    transform: "rotateY(180deg)",
+                  }}
+                >
+                  {/* Blurred image underneath */}
+                  <img
+                    src={c.img}
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-cover scale-110"
+                    style={{ filter: "blur(6px)", opacity: 0.35 }}
+                  />
+                  {/* Blue glass overlay */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background: "rgba(2, 12, 90, 0.72)",
+                      backdropFilter: "blur(18px)",
+                      WebkitBackdropFilter: "blur(18px)",
+                      borderRadius: "20px",
+                      border: "1px solid rgba(255,255,255,0.15)",
+                    }}
+                  />
+                  {/* Content */}
+                  <div className="relative z-10 flex flex-col h-full overflow-y-auto p-5 lg:p-6">
+                    <h3
+                      className="text-white text-[17px] sm:text-[18px] font-semibold mb-3 leading-snug"
+                      style={{ fontFamily: "'Raleway', sans-serif" }}
+                    >
+                      {c.hover.title}
+                    </h3>
+                    <p
+                      className="text-white/90 text-[13px] sm:text-[13.5px] leading-[1.65]"
+                      style={{ fontFamily: "'Open Sans', sans-serif" }}
+                    >
+                      {c.hover.desc}
+                    </p>
+                    {"subDesc" in c.hover && (
+                      <p
+                        className="text-white/90 text-[13px] sm:text-[13.5px] leading-[1.65] mt-3"
+                        style={{ fontFamily: "'Open Sans', sans-serif" }}
+                      >
+                        {c.hover.subDesc}
+                      </p>
+                    )}
+                    {"bulletPrefix" in c.hover && (
+                      <p
+                        className="text-white/90 text-[13px] sm:text-[13.5px] leading-[1.65] mt-3 font-semibold"
+                        style={{ fontFamily: "'Open Sans', sans-serif" }}
+                      >
+                        {c.hover.bulletPrefix}
+                      </p>
+                    )}
+                    {"bullets" in c.hover && (
+                      <ul className="mt-2 space-y-1.5">
+                        {(c.hover.bullets as string[]).map((b, j) => (
+                          <li
+                            key={j}
+                            className="text-white/90 text-[12.5px] sm:text-[13px] leading-snug flex items-start gap-2"
+                            style={{ fontFamily: "'Open Sans', sans-serif" }}
+                          >
+                            <span className="mt-[5px] w-1.5 h-1.5 rounded-full bg-[#00aeee] shrink-0" />
+                            {b}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
               </div>
-              {/* Arrow circle */}
-              <div className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white flex items-center justify-center transition-colors duration-300 group-hover:bg-[rgb(200,169,106)]">
-                <ArrowRight
-                  size={18}
-                  className="text-black transition-all duration-300 group-hover:-rotate-45 group-hover:text-white"
-                />
-              </div>
-            </div>
+            </motion.div>
           ))}
-        </div>
+        </Stagger>
       </div>
     </section>
   );
@@ -555,11 +1044,18 @@ function WhyAthosCard({
   className?: string;
 }) {
   return (
-    <div className={`group relative rounded-[20px] overflow-hidden bg-[#e8f1fb] border border-[#d6e3f2] shadow-[0_2px_16px_-8px_rgba(2,8,106,0.15)] ${className}`}>
+    <div
+      className={`group relative rounded-[20px] overflow-hidden bg-[#e8f1fb] border border-[#d6e3f2]
+                  shadow-[0_2px_16px_-8px_rgba(2,8,106,0.15)] will-change-transform
+                  transition-all duration-500 ease-out
+                  hover:scale-[1.02] hover:border-[#00aeee]/60
+                  hover:shadow-[0_20px_50px_-18px_rgba(0,174,238,0.55)] ${className}`}
+    >
       <img
         src={img}
         alt={title}
-        className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+        loading="lazy"
+        className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
       />
       {/* Bottom fade for text legibility */}
       <div
@@ -592,17 +1088,20 @@ function WhyAthos() {
   const desc =
     "Access a trusted network of partners across key international regions, enabling seamless collaboration and market entry.";
 
+  // The dedicated PartnershipNetwork section is disabled, so the nav's
+  // "Partnership Network" link targets this one — it carries the global
+  // network / strategic partnership content.
   return (
-    <section className="bg-white py-16 lg:py-20">
+    <section id="partnership-network" data-section className="bg-white py-16 lg:py-20">
       <div className="max-w-[1080px] mx-auto px-4 sm:px-8">
         {/* Header */}
-        <div className="text-center mb-12">
+        <Reveal className="text-center mb-12">
           <SectionLabel text="Why Athos" />
           <h2
-            className="mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
+            className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
-              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee)",
+              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee, #02086a)",
             }}
           >
             Why Choose Athos Trading Group
@@ -611,34 +1110,166 @@ function WhyAthos() {
             className="mt-4 text-[#2c2c2c] text-sm leading-relaxed max-w-[840px] mx-auto"
             style={{ fontFamily: "'Open Sans', sans-serif" }}
           >
-            Athos Trading Group supports organisations with reliable partnerships, global market access and practical solutions across healthcare, technology and international trade.
+            Athos Trading Group supports organisations with reliable partnerships, global market access and practical solutions across healthcare, technology, Infrastructure projects and international trade.
           </p>
-        </div>
+        </Reveal>
 
-        {/* Bento image grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-2 gap-5 lg:gap-6">
-          {/* Left tall card */}
-          <WhyAthosCard
-            img={imgWhyNetwork}
-            title="Strong Global Network"
-            desc={desc}
-            className="lg:row-span-2 min-h-[340px] lg:min-h-[600px]"
-          />
-          {/* Top-right card */}
-          <WhyAthosCard
-            img={imgWhyPartnerships}
-            title="Strategic Partnerships"
-            desc={desc}
-            className="min-h-[260px] lg:min-h-[288px]"
-          />
-          {/* Bottom-right card */}
-          <WhyAthosCard
-            img={imgWhyExpertise}
-            title="Multi-Sector Expertise"
-            desc={desc}
-            className="min-h-[260px] lg:min-h-[288px]"
-          />
-        </div>
+        {/* 2-card grid */}
+        <Stagger className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6" gap={0.15}>
+          <motion.div variants={staggerItem}>
+            <WhyAthosCard
+              img={imgWhyNetwork}
+              title="Strong Global Network"
+              desc={desc}
+              className="min-h-[340px] lg:min-h-[500px]"
+            />
+          </motion.div>
+          <motion.div variants={staggerItem}>
+            <WhyAthosCard
+              img={imgWhyPartnerships}
+              title="Strategic Partnerships"
+              desc={desc}
+              className="min-h-[340px] lg:min-h-[500px]"
+            />
+          </motion.div>
+        </Stagger>
+
+      </div>
+    </section>
+  );
+}
+
+// ─── How We Work ──────────────────────────────────────────────────────────────
+function HowWeWork() {
+  const steps = [
+    {
+      num: "01", icon: Search,
+      title: "Discovery",
+      desc: "Understand goals, target markets and requirements.",
+      accent: "#00aeee",
+    },
+    {
+      num: "02", icon: Users,
+      title: "Partner Matching",
+      desc: "Identify the right manufacturers, distributors or institutions.",
+      accent: "#00aeee",
+    },
+    {
+      num: "03", icon: ShieldCheck,
+      title: "Compliance & Due Diligence",
+      desc: "Verify standards, licensing and documentation.",
+      accent: "#00aeee",
+    },
+    {
+      num: "04", icon: Truck,
+      title: "Coordination",
+      desc: "Manage sourcing, logistics and cross-border movement.",
+      accent: "#00aeee",
+    },
+    {
+      num: "05", icon: HeartHandshake,
+      title: "Ongoing Support",
+      desc: "Maintain the relationship and support future growth.",
+      accent: "#00aeee",
+    },
+  ];
+
+  return (
+    <section
+      className="py-16 lg:py-24 relative overflow-hidden"
+      style={{ background: "linear-gradient(135deg, #02086a 0%, #041a7a 50%, #061f94 100%)" }}
+    >
+      {/* Decorative blurred orbs — gently floating */}
+      <div className="atg-float absolute top-[-80px] left-[-80px] w-[320px] h-[320px] rounded-full opacity-20 pointer-events-none"
+        style={{ background: "radial-gradient(circle, #00aeee, transparent 70%)" }} />
+      <div className="atg-float-slow absolute bottom-[-60px] right-[-60px] w-[280px] h-[280px] rounded-full opacity-15 pointer-events-none"
+        style={{ background: "radial-gradient(circle, #00aeee, transparent 70%)" }} />
+
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 relative z-10">
+
+        {/* Header */}
+        <Reveal className="text-center mb-14 lg:mb-20">
+          <span
+            className="inline-block text-[11px] font-semibold tracking-[0.18em] uppercase text-[#00aeee] mb-3"
+            style={{ fontFamily: "'Open Sans', sans-serif" }}
+          >
+            How We Work
+          </span>
+          <h2
+            className="text-[28px] sm:text-[34px] lg:text-[42px] font-medium leading-[1.25] text-white"
+            style={{
+              fontFamily: "'Raleway', sans-serif",
+              letterSpacing: "-0.01em",
+              textShadow: "0 0 34px rgba(0,174,238,0.3)",
+            }}
+          >
+            A Clear Path From First Contact to Delivery
+          </h2>
+        </Reveal>
+
+        {/* Cards grid */}
+        <Stagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-3" gap={0.1}>
+          {steps.map((s, i) => {
+            const Icon = s.icon;
+            return (
+              <motion.div
+                key={i}
+                variants={staggerItem}
+                className="group relative rounded-2xl p-6 flex flex-col gap-4 will-change-transform
+                           transition-all duration-400 ease-out
+                           hover:-translate-y-2 hover:scale-[1.03]
+                           hover:border-[#00aeee]/50
+                           hover:shadow-[0_18px_44px_-16px_rgba(0,174,238,0.6)]"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  backdropFilter: "blur(12px)",
+                  WebkitBackdropFilter: "blur(12px)",
+                }}
+              >
+                {/* Step number — top right */}
+                <span
+                  className="absolute top-4 right-5 text-[11px] font-bold tracking-widest opacity-40 text-white"
+                  style={{ fontFamily: "'Raleway', sans-serif" }}
+                >
+                  {s.num}
+                </span>
+
+                {/* Icon circle */}
+                <div
+                  className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110"
+                  style={{ background: `linear-gradient(135deg, ${s.accent}55, ${s.accent}22)`, border: `1px solid ${s.accent}66` }}
+                >
+                  <Icon size={22} color={s.accent} strokeWidth={1.8} />
+                </div>
+
+                {/* Text */}
+                <div>
+                  <h3
+                    className="text-white text-[15px] font-semibold mb-2 leading-snug"
+                    style={{ fontFamily: "'Raleway', sans-serif" }}
+                  >
+                    {s.title}
+                  </h3>
+                  <p
+                    className="text-white/60 text-[13px] leading-[1.65]"
+                    style={{ fontFamily: "'Open Sans', sans-serif" }}
+                  >
+                    {s.desc}
+                  </p>
+                </div>
+
+                {/* Bottom accent line — grows on hover */}
+                <div
+                  className="absolute bottom-0 left-6 right-6 h-[2px] rounded-full origin-left scale-x-0 opacity-0
+                             transition-all duration-500 ease-out group-hover:scale-x-100 group-hover:opacity-100"
+                  style={{ background: `linear-gradient(90deg, ${s.accent}, transparent)` }}
+                />
+
+              </motion.div>
+            );
+          })}
+        </Stagger>
 
       </div>
     </section>
@@ -853,13 +1484,442 @@ function Insights() {
   );
 }
 
+// ─── Contact modal ────────────────────────────────────────────────────────────
+const ContactModalContext = createContext<() => void>(() => {});
+const useContactModal = () => useContext(ContactModalContext);
+
+type Fields = {
+  name: string;
+  email: string;
+  company: string;
+  interest: string;
+  message: string;
+};
+const EMPTY: Fields = { name: "", email: "", company: "", interest: "", message: "" };
+
+// Mirrors the four Core Activities sectors, plus a general fallback.
+const INTEREST_OPTIONS = [
+  "Healthcare Partnerships",
+  "Technology Services",
+  "International Trade",
+  "Partnership Network",
+  "General enquiry",
+];
+
+function validate(f: Fields) {
+  const e: Partial<Record<keyof Fields, string>> = {};
+  if (!f.name.trim()) e.name = "Please enter your name.";
+  if (!f.email.trim()) e.email = "Please enter your email.";
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim()))
+    e.email = "Please enter a valid email address.";
+  if (!f.message.trim()) e.message = "Please tell us how we can help.";
+  return e;
+}
+
+const FIELD_BASE =
+  "w-full rounded-xl border bg-white px-4 py-3 text-[14px] text-[#0b1f3a] outline-none " +
+  "transition-all duration-300 placeholder:text-[#9aa5b8] " +
+  "focus:border-[#00aeee] focus:shadow-[0_0_0_4px_rgba(0,174,238,0.15)]";
+
+function ContactModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const reduce = useReducedMotion();
+  const [fields, setFields] = useState<Fields>(EMPTY);
+  const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const restoreFocusTo = useRef<HTMLElement | null>(null);
+
+  // Reset back to a blank form whenever the dialog is reopened.
+  useEffect(() => {
+    if (open) {
+      setFields(EMPTY);
+      setErrors({});
+      setSending(false);
+      setSent(false);
+      restoreFocusTo.current = document.activeElement as HTMLElement;
+      // Wait for the panel to mount before moving focus into it.
+      const t = setTimeout(() => firstFieldRef.current?.focus(), 60);
+      return () => clearTimeout(t);
+    }
+    restoreFocusTo.current?.focus?.();
+  }, [open]);
+
+  // Lock background scroll while the dialog is up.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  // Esc to dismiss, Tab cycles within the dialog.
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, textarea, select, [tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  function setField(key: keyof Fields, value: string) {
+    setFields((f) => ({ ...f, [key]: value }));
+    // Clear a field's error as soon as the user starts correcting it.
+    setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const found = validate(fields);
+    setErrors(found);
+    if (Object.keys(found).length) {
+      const firstBad = Object.keys(found)[0];
+      panelRef.current
+        ?.querySelector<HTMLElement>(`[name="${firstBad}"]`)
+        ?.focus();
+      return;
+    }
+    setSending(true);
+    // No backend is wired up yet — this simulates the round trip so the
+    // success state can be shown. Replace with a real POST when available.
+    await new Promise((r) => setTimeout(r, 900));
+    setSending(false);
+    setSent(true);
+  }
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6">
+          {/* Backdrop */}
+          <motion.button
+            type="button"
+            aria-label="Close contact form"
+            onClick={onClose}
+            className="absolute inset-0 cursor-default"
+            style={{ background: "rgba(4,10,44,0.62)", backdropFilter: "blur(6px)" }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.28, ease: EASE }}
+          />
+
+          {/* Panel */}
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="contact-modal-title"
+            className="relative w-full max-w-[520px] max-h-[90vh] overflow-y-auto rounded-[22px] bg-white shadow-[0_30px_80px_-24px_rgba(2,8,106,0.55)]"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 26, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }}
+            transition={{ duration: reduce ? 0 : 0.38, ease: EASE }}
+          >
+            {/* Header */}
+            <div
+              className="relative px-6 sm:px-8 pt-7 pb-6 rounded-t-[22px]"
+              style={{ background: "linear-gradient(135deg, #02086a 0%, #061f94 100%)" }}
+            >
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="atg-focus absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center
+                           text-white/80 transition-all duration-200 hover:bg-white/15 hover:text-white active:scale-90"
+              >
+                <X size={18} />
+              </button>
+              <p
+                className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#00aeee]"
+                style={{ fontFamily: "'Open Sans', sans-serif" }}
+              >
+                Get in Touch
+              </p>
+              <h2
+                id="contact-modal-title"
+                className="mt-2 text-white text-[22px] sm:text-[25px] font-medium leading-snug pr-8"
+                style={{ fontFamily: "'Raleway', sans-serif" }}
+              >
+                Let's start a conversation
+              </h2>
+            </div>
+
+            {/* Body */}
+            <div className="px-6 sm:px-8 py-7">
+              {sent ? (
+                <motion.div
+                  className="text-center py-6"
+                  initial={reduce ? false : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.4, ease: EASE }}
+                >
+                  <div
+                    className="mx-auto w-14 h-14 rounded-full flex items-center justify-center mb-4"
+                    style={{ background: "linear-gradient(135deg, #00aeee33, #00aeee11)", border: "1px solid #00aeee66" }}
+                  >
+                    <HeartHandshake size={26} color="#00aeee" strokeWidth={1.8} />
+                  </div>
+                  <h3
+                    className="text-[#02086a] text-[18px] font-semibold"
+                    style={{ fontFamily: "'Raleway', sans-serif" }}
+                  >
+                    Thank you — message received
+                  </h3>
+                  <p
+                    className="mt-2 text-[14px] leading-relaxed text-[#555]"
+                    style={{ fontFamily: "'Open Sans', sans-serif" }}
+                  >
+                    A member of the Athos team will get back to you at{" "}
+                    <span className="font-semibold text-[#02086a]">{fields.email}</span> shortly.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="atg-focus mt-6 px-7 py-2.5 rounded-full text-white text-sm font-semibold
+                               transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98]"
+                    style={{ background: "#c8a96a", fontFamily: "'Raleway', sans-serif" }}
+                  >
+                    Close
+                  </button>
+                </motion.div>
+              ) : (
+                <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+                  <Field
+                    label="Full name"
+                    name="name"
+                    required
+                    inputRef={firstFieldRef}
+                    value={fields.name}
+                    error={errors.name}
+                    onChange={(v) => setField("name", v)}
+                    placeholder="Jane Doe"
+                  />
+                  <Field
+                    label="Email address"
+                    name="email"
+                    type="email"
+                    required
+                    value={fields.email}
+                    error={errors.email}
+                    onChange={(v) => setField("email", v)}
+                    placeholder="jane@company.com"
+                  />
+                  <Field
+                    label="Company"
+                    name="company"
+                    value={fields.company}
+                    error={errors.company}
+                    onChange={(v) => setField("company", v)}
+                    placeholder="Company name (optional)"
+                  />
+                  <Field
+                    label="Partnership interest"
+                    name="interest"
+                    options={INTEREST_OPTIONS}
+                    value={fields.interest}
+                    error={errors.interest}
+                    onChange={(v) => setField("interest", v)}
+                    placeholder="Select an area of interest"
+                  />
+                  <Field
+                    label="How can we help?"
+                    name="message"
+                    textarea
+                    required
+                    value={fields.message}
+                    error={errors.message}
+                    onChange={(v) => setField("message", v)}
+                    placeholder="Tell us about your project or partnership enquiry…"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    className="atg-shine atg-focus relative overflow-hidden mt-1 w-full px-8 py-3.5 rounded-full text-white text-sm font-semibold
+                               transition-all duration-300 ease-out
+                               hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-10px_rgba(200,169,106,0.8)]
+                               active:translate-y-0 active:scale-[0.99]
+                               disabled:opacity-70 disabled:cursor-not-allowed disabled:translate-y-0 disabled:shadow-none"
+                    style={{ background: "#c8a96a", fontFamily: "'Raleway', sans-serif" }}
+                  >
+                    <span className="relative z-10 flex items-center justify-center gap-2">
+                      {sending && (
+                        <span
+                          className="atg-spin w-4 h-4 rounded-full"
+                          style={{ border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff" }}
+                        />
+                      )}
+                      {sending ? "Sending…" : "Send message"}
+                    </span>
+                  </button>
+
+                  <p
+                    className="text-[11.5px] leading-relaxed text-[#8a93a5] text-center"
+                    style={{ fontFamily: "'Open Sans', sans-serif" }}
+                  >
+                    We'll only use your details to respond to this enquiry.
+                  </p>
+                </form>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function Field({
+  label,
+  name,
+  value,
+  onChange,
+  error,
+  placeholder,
+  type = "text",
+  required = false,
+  textarea = false,
+  options,
+  inputRef,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  placeholder?: string;
+  type?: string;
+  required?: boolean;
+  textarea?: boolean;
+  options?: string[];
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+}) {
+  const id = `contact-${name}`;
+  const errorId = `${id}-error`;
+  const borderClass = error ? "border-[#d93a3a]" : "border-[#dbe3ee]";
+
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block mb-1.5 text-[12.5px] font-semibold text-[#0b1f3a]"
+        style={{ fontFamily: "'Open Sans', sans-serif" }}
+      >
+        {label}
+        {required && <span className="text-[#d93a3a] ml-0.5">*</span>}
+      </label>
+
+      {options ? (
+        <div className="relative">
+          <select
+            id={id}
+            name={name}
+            value={value}
+            aria-invalid={!!error}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(e) => onChange(e.target.value)}
+            className={`${FIELD_BASE} ${borderClass} appearance-none pr-10 cursor-pointer ${
+              value ? "text-[#0b1f3a]" : "text-[#9aa5b8]"
+            }`}
+            style={{ fontFamily: "'Open Sans', sans-serif" }}
+          >
+            <option value="">{placeholder ?? "Select an option"}</option>
+            {options.map((o) => (
+              <option key={o} value={o} className="text-[#0b1f3a]">
+                {o}
+              </option>
+            ))}
+          </select>
+          {/* Chevron — the native arrow is hidden by appearance-none */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6b7688]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M5 7.5 10 12.5 15 7.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+      ) : textarea ? (
+        <textarea
+          id={id}
+          name={name}
+          rows={4}
+          value={value}
+          placeholder={placeholder}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${FIELD_BASE} ${borderClass} resize-none`}
+          style={{ fontFamily: "'Open Sans', sans-serif" }}
+        />
+      ) : (
+        <input
+          id={id}
+          name={name}
+          type={type}
+          ref={inputRef}
+          value={value}
+          placeholder={placeholder}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${FIELD_BASE} ${borderClass}`}
+          style={{ fontFamily: "'Open Sans', sans-serif" }}
+        />
+      )}
+
+      {error && (
+        <p
+          id={errorId}
+          role="alert"
+          className="mt-1.5 text-[12px] text-[#d93a3a]"
+          style={{ fontFamily: "'Open Sans', sans-serif" }}
+        >
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ─── CTA Banner ───────────────────────────────────────────────────────────────
 function CtaBanner() {
   return (
     <section className="py-16 lg:py-20">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
-        <div className="relative rounded-[43px] overflow-hidden min-h-[420px] sm:min-h-[520px] lg:min-h-[640px]">
-          <img src={imgCta} alt="" className="absolute inset-0 w-full h-full object-cover object-center" />
+        <div className="group relative rounded-[43px] overflow-hidden min-h-[420px] sm:min-h-[520px] lg:min-h-[640px]">
+          <img
+            src={imgCta}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-[1200ms] ease-out group-hover:scale-105"
+          />
           {/* Light gradient behind the text for readability */}
           <div
             className="absolute inset-x-0 top-0 h-3/5 pointer-events-none"
@@ -869,24 +1929,26 @@ function CtaBanner() {
             }}
           />
 
-          <div className="relative z-10 px-6 sm:px-10 pt-10 sm:pt-12 lg:pt-16 flex flex-col items-center text-center">
-            <h2
+          <Stagger className="relative z-10 px-6 sm:px-10 pt-10 sm:pt-12 lg:pt-16 flex flex-col items-center text-center" gap={0.12}>
+            <motion.h2
+              variants={staggerItem}
               className="text-[#0b1f3a] text-[24px] sm:text-[32px] lg:text-[38px] font-semibold leading-[1.25] max-w-[900px]"
               style={{ fontFamily: "'Raleway', sans-serif", letterSpacing: "-0.01em" }}
             >
               Let's Build Strong Global Partnerships Together
-            </h2>
-            <p
+            </motion.h2>
+            <motion.p
+              variants={staggerItem}
               className="mt-4 text-[#0b1f3a]/80 text-[13px] sm:text-sm leading-relaxed max-w-[680px]"
               style={{ fontFamily: "'Open Sans', sans-serif" }}
             >
               Connect with Athos Trading Group to explore collaboration opportunities across healthcare, technology and international trade. We support organisations in expanding into new markets and building reliable global partnerships.
-            </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-4">
+            </motion.p>
+            <motion.div variants={staggerItem} className="mt-7 flex flex-wrap justify-center gap-4">
               <GoldButton>Get in Touch</GoldButton>
               <WhiteButton>Explore Partnerships</WhiteButton>
-            </div>
-          </div>
+            </motion.div>
+          </Stagger>
         </div>
       </div>
     </section>
@@ -896,7 +1958,7 @@ function CtaBanner() {
 // ─── Footer ───────────────────────────────────────────────────────────────────
 function Footer() {
   return (
-    <footer className="bg-[#0b1f3a] pt-12 pb-6">
+    <footer id="contact" data-section className="bg-[#0b1f3a] pt-12 pb-6">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
         {/* Top row */}
         <div className="flex flex-col lg:flex-row lg:items-start gap-10 lg:gap-24 pb-8 border-b border-white/20">
@@ -921,7 +1983,7 @@ function Footer() {
                 className="text-white text-sm leading-relaxed max-w-[240px]"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
               >
-                Athos Trading Group - FZCO IFZA Properties DDP, Building A1 Dubai Silicon Oasis Dubai UA
+                Athos Trading Group, Dubai, United Arab Emirates
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -930,16 +1992,7 @@ function Footer() {
                 className="text-white text-sm"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
               >
-                menaka@athostrades.com
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <Phone size={16} className="text-white shrink-0" />
-              <p
-                className="text-white text-sm"
-                style={{ fontFamily: "'Open Sans', sans-serif" }}
-              >
-                +44 7595732976
+                info@athostrades.com
               </p>
             </div>
           </div>
@@ -961,19 +2014,47 @@ function Footer() {
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 export default function App() {
-  return (
-    <div className="min-h-screen bg-white font-sans antialiased">
-      <Navbar />
-      <Hero />
+  const reduce = useReducedMotion();
+  const [loaded, setLoaded] = useState(false);
 
-      <About />
-      <CoreActivities />
-      <OurSectors />
-      <WhyAthos />
-      <PartnershipNetwork />
-      <Insights />
-      <CtaBanner />
-      <Footer />
-    </div>
+  useEffect(() => {
+    // Hold the preloader ~1s, or skip it entirely under reduced motion.
+    const t = setTimeout(() => setLoaded(true), reduce ? 0 : 1000);
+    return () => clearTimeout(t);
+  }, [reduce]);
+
+  // Lock scroll while the preloader is up so nothing jumps behind it.
+  useEffect(() => {
+    document.body.style.overflow = loaded ? "" : "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [loaded]);
+
+  const [contactOpen, setContactOpen] = useState(false);
+  const openContact = useCallback(() => setContactOpen(true), []);
+  const closeContact = useCallback(() => setContactOpen(false), []);
+
+  return (
+    <ContactModalContext.Provider value={openContact}>
+      <Preloader done={loaded} />
+      <ContactModal open={contactOpen} onClose={closeContact} />
+      {/* Content is never opacity-gated behind JS: if an animation frame never
+          runs (hidden tab, motion failure) the page must still be readable. */}
+      <div className="min-h-screen bg-white font-sans antialiased">
+        <Navbar />
+        <Hero />
+
+        <About />
+        <CoreActivities />
+        {/* <OurSectors /> */}
+        <WhyAthos />
+        <HowWeWork />
+        {/* <PartnershipNetwork /> */}
+        {/* <Insights /> */}
+        <CtaBanner />
+        <Footer />
+      </div>
+    </ContactModalContext.Provider>
   );
 }
