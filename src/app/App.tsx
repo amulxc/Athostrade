@@ -42,6 +42,15 @@ import imgInsight3 from "@/imports/MacBookAir5/5c4475fb85ffad4416ef6d71271adddfb
 import imgCta from "@/imports/MacBookAir5/434929d066b4e7c2e323a61b45c6df02915a34a8.png";
 import imgHeroRef from "@/imports/MacBookAir5/herobanner.png";
 
+// About — right-hand image
+import imgAboutUs from "@/imports/MacBookAir5/aboutus.png";
+
+// Core Activities cards — one image per sector, matched by name.
+import imgSectorHealthcare from "@/imports/MacBookAir5/Card/healthcare-partnerships.png";
+import imgSectorTechnology from "@/imports/MacBookAir5/Card/technology-services.png";
+import imgSectorTrade from "@/imports/MacBookAir5/Card/international-trade.png";
+import imgSectorPartnership from "@/imports/MacBookAir5/Card/partnership-network.png";
+
 // Why Athos — new images
 import imgWhyNetwork from "@/imports/MacBookAir5/imgInsight1.png"; // globe + medical supplies
 import imgWhyPartnerships from "@/imports/MacBookAir5/imgGlobe.png"; // handshake over globe
@@ -513,7 +522,7 @@ function Hero() {
             />
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5 sm:gap-10">
               <motion.p
-                className="text-white/85 text-[13px] sm:text-[15px] leading-relaxed max-w-[420px]"
+                className="text-white/85 text-[13px] sm:text-[15px] leading-relaxed max-w-[950px]"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
                 variants={staggerItem}
               >
@@ -625,19 +634,18 @@ function About() {
             </div>
           </Reveal>
 
-          {/* Right: image */}
-          <Reveal className="w-full lg:w-[45%]" delay={0.15}>
-            <div className="group relative rounded-[20px] overflow-hidden h-[280px] sm:h-[360px] lg:h-[440px]
-                            shadow-[0_8px_30px_-14px_rgba(2,8,106,0.35)]
-                            transition-shadow duration-500 hover:shadow-[0_18px_48px_-16px_rgba(0,174,238,0.45)]">
+          {/* Right: image — deliberately plain: no frame, shadow, hover or
+              scroll animation. Kept as a bare image on purpose. */}
+          <div className="w-full lg:w-[45%]">
+            <div className="relative h-[280px] sm:h-[360px] lg:h-[440px]">
               <img
-                src={imgPartnerBg}
-                alt="Global partnership network"
+                src={imgAboutUs}
+                alt="Athos Trading Group's global reach"
                 loading="lazy"
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                className="absolute inset-0 w-full h-full object-cover"
               />
             </div>
-          </Reveal>
+          </div>
 
         </div>
 
@@ -652,7 +660,7 @@ function About() {
 function CoreActivities() {
   const cards = [
     {
-      img: imgCard1,
+      img: imgSectorHealthcare,
       label: "Healthcare Partnerships",
       hover: {
         title: "Healthcare Partnerships",
@@ -660,7 +668,7 @@ function CoreActivities() {
       },
     },
     {
-      img: imgCard2,
+      img: imgSectorTechnology,
       label: "Technology Services",
       hover: {
         title: "Technology Services",
@@ -676,7 +684,7 @@ function CoreActivities() {
       },
     },
     {
-      img: imgCard3,
+      img: imgSectorTrade,
       label: "International Trade",
       hover: {
         title: "International Trade",
@@ -684,7 +692,7 @@ function CoreActivities() {
       },
     },
     {
-      img: imgCard4,
+      img: imgSectorPartnership,
       label: "Partnership Network",
       hover: {
         title: "Partnership Network",
@@ -712,7 +720,12 @@ function CoreActivities() {
         <Reveal className="text-center mb-10">
           <SectionLabel text="Core Activities" />
           <h2
-            className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.2] bg-clip-text text-transparent whitespace-nowrap"
+            // Single line only from 1100px up, where the 40px text (~931px)
+            // clears the container with room to spare. Below that it wraps:
+            // at `lg` the margin is only ~14px, and at mobile widths nowrap
+            // forced ~650px of text into a 343px box, which put the whole
+            // document into horizontal scroll.
+            className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.2] bg-clip-text text-transparent min-[1100px]:whitespace-nowrap"
             style={{
               fontFamily: "'Raleway', sans-serif",
               backgroundImage: "linear-gradient(90deg, #02086a, #00aeee, #02086a)",
@@ -1085,8 +1098,10 @@ function WhyAthosCard({
 }
 
 function WhyAthos() {
-  const desc =
-    "Access a trusted network of partners across key international regions, enabling seamless collaboration and market entry.";
+  const networkDesc =
+    "A connected network of suppliers, distributors and institutions across five regions, giving partners reliable reach into markets that are hard to enter alone.";
+  const partnershipsDesc =
+    "We connect innovative products with trusted partners and tailored strategies to help businesses expand globally and succeed internationally.";
 
   // The dedicated PartnershipNetwork section is disabled, so the nav's
   // "Partnership Network" link targets this one — it carries the global
@@ -1120,7 +1135,7 @@ function WhyAthos() {
             <WhyAthosCard
               img={imgWhyNetwork}
               title="Strong Global Network"
-              desc={desc}
+              desc={networkDesc}
               className="min-h-[340px] lg:min-h-[500px]"
             />
           </motion.div>
@@ -1128,7 +1143,7 @@ function WhyAthos() {
             <WhyAthosCard
               img={imgWhyPartnerships}
               title="Strategic Partnerships"
-              desc={desc}
+              desc={partnershipsDesc}
               className="min-h-[340px] lg:min-h-[500px]"
             />
           </motion.div>
