@@ -12,16 +12,16 @@ html {
   scroll-margin-top: 88px;
 }
 
-/* Soft pulsing glow behind the hero headline */
+/* Soft pulsing glow behind the hero headline — brighter and quicker */
 @keyframes atg-glow-pulse {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.32;
     transform: scale(1);
   }
   50% {
-    opacity: 0.6;
-    transform: scale(1.06);
+    opacity: 0.75;
+    transform: scale(1.1);
   }
 }
 
@@ -65,13 +65,13 @@ html {
 }
 
 .atg-glow-pulse {
-  animation: atg-glow-pulse 5s ease-in-out infinite;
+  animation: atg-glow-pulse 2.2s ease-in-out infinite;
   will-change: opacity, transform;
 }
 
 .atg-gradient-animate {
   background-size: 200% auto;
-  animation: atg-gradient-shift 8s ease-in-out infinite;
+  animation: atg-gradient-shift 4s ease-in-out infinite;
 }
 
 .atg-float {

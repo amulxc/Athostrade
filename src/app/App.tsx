@@ -63,20 +63,40 @@ import imgWhyExpertise from "@/imports/MacBookAir5/imgSectorMedical.png"; // mic
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 /** Entrance animations start from opacity:0, so if the in-view trigger never
- *  fires the content would stay invisible forever. This releases the hidden
- *  state after a grace period no matter what, so content is never lost. */
-const REVEAL_FAILSAFE_MS = 2500;
+ *  fires the content would stay invisible forever.
+ *
+ *  The rescue is deliberately geometry-gated rather than a plain timer: an
+ *  unconditional timeout also fires for content far below the fold, so by the
+ *  time the user scrolls down everything has already animated off-screen and
+ *  the page looks static. We only force the reveal when the element really is
+ *  in the viewport and the observer still hasn't reported it. */
+const REVEAL_FAILSAFE_MS = 3000;
 
 function useRevealTrigger(ref: React.RefObject<Element | null>, amount: number) {
   const inView = useInView(ref, { once: true, amount });
-  const [expired, setExpired] = useState(false);
+  const [rescued, setRescued] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setExpired(true), REVEAL_FAILSAFE_MS);
-    return () => clearTimeout(t);
-  }, []);
+    if (inView || rescued) return;
 
-  return inView || expired;
+    // No IntersectionObserver at all — nothing will ever fire, so reveal now.
+    if (typeof IntersectionObserver === "undefined") {
+      setRescued(true);
+      return;
+    }
+
+    const t = setTimeout(() => {
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const onScreen = r.top < window.innerHeight && r.bottom > 0;
+      if (onScreen) setRescued(true);
+    }, REVEAL_FAILSAFE_MS);
+
+    return () => clearTimeout(t);
+  }, [inView, rescued, ref]);
+
+  return inView || rescued;
 }
 
 /** Fades + lifts children into view once they enter the viewport. */
@@ -139,6 +159,62 @@ const staggerItem = {
   hidden: { opacity: 0, y: 26, scale: 0.98 },
   show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease: EASE } },
 };
+
+/** Heading variant for headings that sit inside a <Stagger>, so they keep the
+ *  same blur reveal without opting out of the parent's stagger timing. */
+const staggerHeading = {
+  hidden: { opacity: 0, y: 22, filter: "blur(14px)" },
+  show: {
+    opacity: 1,
+    y: 0,
+    filter: "blur(0px)",
+    transition: { duration: 0.9, ease: EASE },
+  },
+};
+
+/** Site-wide heading treatment: text resolves out of a soft blur as it
+ *  scrolls in. Used by every section heading so the effect stays consistent. */
+function BlurHeading({
+  as = "h2",
+  children,
+  className = "",
+  style,
+  // Most headings sit inside a <Reveal> that fades the whole block over 0.7s.
+  // Without a delay the blur resolves while the text is still transparent, so
+  // the effect is invisible — the heading just fades in already sharp. Starting
+  // late means the un-blur happens once the block is opaque.
+  delay = 0.45,
+  id,
+}: {
+  as?: "h1" | "h2" | "h3";
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  delay?: number;
+  id?: string;
+}) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLHeadingElement>(null);
+  const show = useRevealTrigger(ref, 0.25);
+  const Tag = as === "h1" ? motion.h1 : as === "h3" ? motion.h3 : motion.h2;
+
+  return (
+    <Tag
+      ref={ref}
+      id={id}
+      className={className}
+      style={style}
+      initial={reduce ? false : { opacity: 0, filter: "blur(18px)", y: 20 }}
+      animate={show ? { opacity: 1, filter: "blur(0px)", y: 0 } : undefined}
+      // `useReducedMotion` resolves to null on the first render, so the blur
+      // initial state can still be committed before it reports true. Zeroing
+      // the duration makes that snap to the final state rather than animate.
+      transition={reduce ? { duration: 0 } : { duration: 1.1, delay, ease: EASE }}
+    >
+      {children}
+    </Tag>
+  );
+}
 
 /** Full-screen brand preloader shown for ~1s on first paint.
  *  The click-through wrapper lives OUTSIDE AnimatePresence on purpose:
@@ -495,19 +571,18 @@ function Hero() {
                   "radial-gradient(60% 60% at 25% 45%, rgba(0,174,238,0.5), transparent 72%)",
               }}
             />
-            <motion.h1
+            <BlurHeading
+              as="h1"
+              delay={0.15}
               className="relative text-white text-[30px] sm:text-[44px] lg:text-[54px] font-medium leading-[1.12]"
               style={{
                 fontFamily: "'Raleway', sans-serif",
                 letterSpacing: "-0.015em",
                 textShadow: "0 0 38px rgba(0,174,238,0.35)",
               }}
-              initial={reduce ? false : { opacity: 0, y: 26 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.85, delay: 0.15, ease: EASE }}
             >
               International Trade &amp; Strategic Partnerships
-            </motion.h1>
+            </BlurHeading>
           </div>
 
           {/* Bottom block: divider + subtitle + button */}
@@ -608,7 +683,7 @@ function About() {
           {/* Left: label → heading → subhead → description */}
           <Reveal className="lg:w-[55%]">
             <SectionLabel text="About Athos Trading Group" />
-            <h2
+            <BlurHeading
               className="mt-4 text-[28px] sm:text-[32px] lg:text-[35px] font-medium leading-[1.3] bg-clip-text text-transparent"
               style={{
                 fontFamily: "'Raleway', sans-serif",
@@ -616,7 +691,7 @@ function About() {
               }}
             >
               Connecting Innovation with Global Opportunity
-            </h2>
+            </BlurHeading>
             <p
               className="mt-5 pl-5 border-l-[3px] text-[16px] sm:text-[17px] leading-[1.65] font-semibold text-[#02086a]"
               style={{ fontFamily: "'Open Sans', sans-serif", borderColor: "#00aeee" }}
@@ -719,7 +794,7 @@ function CoreActivities() {
         {/* Header */}
         <Reveal className="text-center mb-10">
           <SectionLabel text="Core Activities" />
-          <h2
+          <BlurHeading
             // Single line only from 1100px up, where the 40px text (~931px)
             // clears the container with room to spare. Below that it wraps:
             // at `lg` the margin is only ~14px, and at mobile widths nowrap
@@ -733,7 +808,7 @@ function CoreActivities() {
             }}
           >
             Building Strong Partnerships Across Global Sectors
-          </h2>
+          </BlurHeading>
           <p
             className="mt-4 text-[15px] sm:text-[16px] leading-[1.7] text-[#555]"
             style={{ fontFamily: "'Open Sans', sans-serif" }}
@@ -925,7 +1000,7 @@ function OurSectors() {
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
         <div className="text-center mb-12 lg:mb-16">
           <SectionLabel text="What We Do" dark />
-          <h2
+          <BlurHeading
             className="mt-3 text-[28px] sm:text-[36px] lg:text-[45px] font-medium leading-[1.2] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
@@ -933,7 +1008,7 @@ function OurSectors() {
             }}
           >
             Our Sectors
-          </h2>
+          </BlurHeading>
           <p
             className="mt-4 text-white/70 text-sm leading-relaxed max-w-[680px] mx-auto"
             style={{ fontFamily: "'Open Sans', sans-serif" }}
@@ -1112,7 +1187,7 @@ function WhyAthos() {
         {/* Header */}
         <Reveal className="text-center mb-12">
           <SectionLabel text="Why Athos" />
-          <h2
+          <BlurHeading
             className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
@@ -1120,7 +1195,7 @@ function WhyAthos() {
             }}
           >
             Why Choose Athos Trading Group
-          </h2>
+          </BlurHeading>
           <p
             className="mt-4 text-[#2c2c2c] text-sm leading-relaxed max-w-[840px] mx-auto"
             style={{ fontFamily: "'Open Sans', sans-serif" }}
@@ -1210,7 +1285,7 @@ function HowWeWork() {
           >
             How We Work
           </span>
-          <h2
+          <BlurHeading
             className="text-[28px] sm:text-[34px] lg:text-[42px] font-medium leading-[1.25] text-white"
             style={{
               fontFamily: "'Raleway', sans-serif",
@@ -1219,7 +1294,7 @@ function HowWeWork() {
             }}
           >
             A Clear Path From First Contact to Delivery
-          </h2>
+          </BlurHeading>
         </Reveal>
 
         {/* Cards grid */}
@@ -1341,12 +1416,12 @@ function PartnershipNetwork() {
         {/* Header */}
         <div className="text-center mb-10">
           <SectionLabel text="Partnership Network" dark />
-          <h2
+          <BlurHeading
             className="mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] text-white"
             style={{ fontFamily: "'Raleway', sans-serif" }}
           >
             A Global Network Built on Trusted Partnerships
-          </h2>
+          </BlurHeading>
           <p
             className="mt-4 text-white/80 text-sm leading-relaxed max-w-[660px] mx-auto"
             style={{ fontFamily: "'Open Sans', sans-serif" }}
@@ -1416,7 +1491,7 @@ function Insights() {
         {/* Header */}
         <div className="text-center mb-12">
           <SectionLabel text="Insights" />
-          <h2
+          <BlurHeading
             className="mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
@@ -1424,7 +1499,7 @@ function Insights() {
             }}
           >
             Insights That Drive Growth
-          </h2>
+          </BlurHeading>
         </div>
 
         {/* Cards */}
@@ -1946,7 +2021,7 @@ function CtaBanner() {
 
           <Stagger className="relative z-10 px-6 sm:px-10 pt-10 sm:pt-12 lg:pt-16 flex flex-col items-center text-center" gap={0.12}>
             <motion.h2
-              variants={staggerItem}
+              variants={staggerHeading}
               className="text-[#0b1f3a] text-[24px] sm:text-[32px] lg:text-[38px] font-semibold leading-[1.25] max-w-[900px]"
               style={{ fontFamily: "'Raleway', sans-serif", letterSpacing: "-0.01em" }}
             >
