@@ -519,7 +519,7 @@ function Hero() {
         ref={sectionRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        className="relative min-h-[440px] sm:min-h-[520px] lg:min-h-0 lg:h-[calc(100vh-80px)] overflow-hidden flex flex-col rounded-[20px] sm:rounded-[30px] lg:rounded-[43px]"
+        className="relative min-h-[600px] sm:min-h-[520px] lg:min-h-0 lg:h-[calc(100vh-80px)] overflow-hidden flex flex-col rounded-[20px] sm:rounded-[30px] lg:rounded-[43px]"
       >
         {/* Background — slight parallax drift + slow entrance zoom */}
         <motion.img
@@ -684,10 +684,12 @@ function About() {
           <Reveal className="lg:w-[55%]">
             <SectionLabel text="About Athos Trading Group" />
             <BlurHeading
-              className="mt-4 text-[28px] sm:text-[32px] lg:text-[35px] font-medium leading-[1.3] bg-clip-text text-transparent"
+              className="atg-gradient-animate mt-4 text-[28px] sm:text-[32px] lg:text-[35px] font-medium leading-[1.3] bg-clip-text text-transparent"
               style={{
                 fontFamily: "'Raleway', sans-serif",
-                backgroundImage: "linear-gradient(90deg, #02086a, #00aeee)",
+                // Three stops (A→B→A) so the 200%-wide gradient loops without
+                // a visible jump when the animation wraps.
+                backgroundImage: "linear-gradient(90deg, #02086a, #00aeee, #02086a)",
               }}
             >
               Connecting Innovation with Global Opportunity
@@ -717,7 +719,11 @@ function About() {
                 src={imgAboutUs}
                 alt="Athos Trading Group's global reach"
                 loading="lazy"
-                className="absolute inset-0 w-full h-full object-cover"
+                // `contain`, not `cover`: this is an illustration, not a photo.
+                // Cover clipped 13% of it on mobile and cut the globe off. The
+                // artwork sits on white like the section, so the letterboxing
+                // contain introduces is invisible.
+                className="absolute inset-0 w-full h-full object-contain"
               />
             </div>
           </div>
@@ -1001,10 +1007,10 @@ function OurSectors() {
         <div className="text-center mb-12 lg:mb-16">
           <SectionLabel text="What We Do" dark />
           <BlurHeading
-            className="mt-3 text-[28px] sm:text-[36px] lg:text-[45px] font-medium leading-[1.2] bg-clip-text text-transparent"
+            className="atg-gradient-animate mt-3 text-[28px] sm:text-[36px] lg:text-[45px] font-medium leading-[1.2] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
-              backgroundImage: "linear-gradient(90deg, #ffffff, #c8a96a)",
+              backgroundImage: "linear-gradient(90deg, #ffffff, #c8a96a, #ffffff)",
             }}
           >
             Our Sectors
@@ -1492,10 +1498,10 @@ function Insights() {
         <div className="text-center mb-12">
           <SectionLabel text="Insights" />
           <BlurHeading
-            className="mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
+            className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
             style={{
               fontFamily: "'Raleway', sans-serif",
-              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee)",
+              backgroundImage: "linear-gradient(90deg, #02086a, #00aeee, #02086a)",
             }}
           >
             Insights That Drive Growth
