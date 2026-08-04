@@ -1602,6 +1602,13 @@ const INTEREST_OPTIONS = [
   "General enquiry",
 ];
 
+// Formspree endpoint for the contact form. This ID is public by design — it
+// only accepts submissions, and the destination inbox is configured in the
+// Formspree dashboard, not here. Override at build time with
+// VITE_FORMSPREE_ENDPOINT if the form is ever swapped out.
+const FORM_ENDPOINT =
+  import.meta.env.VITE_FORMSPREE_ENDPOINT || "https://formspree.io/f/xljrrwne";
+
 function validate(f: Fields) {
   const e: Partial<Record<keyof Fields, string>> = {};
   if (!f.name.trim()) e.name = "Please enter your name.";
@@ -1623,9 +1630,12 @@ function ContactModal({ open, onClose }: { open: boolean; onClose: () => void })
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  // Honeypot — hidden from real users, so anything in it means a bot.
+  const honeypotRef = useRef<HTMLInputElement>(null);
   const restoreFocusTo = useRef<HTMLElement | null>(null);
 
   // Reset back to a blank form whenever the dialog is reopened.
@@ -1635,6 +1645,7 @@ function ContactModal({ open, onClose }: { open: boolean; onClose: () => void })
       setErrors({});
       setSending(false);
       setSent(false);
+      setSendError(null);
       restoreFocusTo.current = document.activeElement as HTMLElement;
       // Wait for the panel to mount before moving focus into it.
       const t = setTimeout(() => firstFieldRef.current?.focus(), 60);
@@ -1698,11 +1709,37 @@ function ContactModal({ open, onClose }: { open: boolean; onClose: () => void })
       return;
     }
     setSending(true);
-    // No backend is wired up yet — this simulates the round trip so the
-    // success state can be shown. Replace with a real POST when available.
-    await new Promise((r) => setTimeout(r, 900));
-    setSending(false);
-    setSent(true);
+    setSendError(null);
+    try {
+      const res = await fetch(FORM_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          ...fields,
+          // Formspree reads these: _subject sets the email subject line, and
+          // _gotcha is its built-in honeypot — filled means the submission is
+          // silently discarded.
+          _subject: `New enquiry — ${fields.name}${fields.company ? ` (${fields.company})` : ""}`,
+          _gotcha: honeypotRef.current?.value ?? "",
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as
+          | { errors?: Array<{ message?: string }> }
+          | null;
+        const detail = data?.errors?.map((x) => x.message).filter(Boolean).join(" ");
+        throw new Error(detail || "We couldn't send your message.");
+      }
+      setSent(true);
+    } catch (err) {
+      setSendError(
+        err instanceof Error && err.message
+          ? err.message
+          : "We couldn't send your message. Please email menaka@athostrades.com directly.",
+      );
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -1803,6 +1840,16 @@ function ContactModal({ open, onClose }: { open: boolean; onClose: () => void })
                 </motion.div>
               ) : (
                 <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+                  {/* Honeypot: off-screen and hidden from assistive tech, so only bots fill it. */}
+                  <input
+                    ref={honeypotRef}
+                    type="text"
+                    name="_gotcha"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="absolute left-[-9999px] h-px w-px opacity-0"
+                  />
                   <Field
                     label="Full name"
                     name="name"
@@ -1850,6 +1897,21 @@ function ContactModal({ open, onClose }: { open: boolean; onClose: () => void })
                     onChange={(v) => setField("message", v)}
                     placeholder="Tell us about your project or partnership enquiry…"
                   />
+
+                  {sendError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl px-4 py-3 text-[13px] leading-relaxed"
+                      style={{
+                        background: "#fdf2f2",
+                        border: "1px solid #f3c9c9",
+                        color: "#a03434",
+                        fontFamily: "'Open Sans', sans-serif",
+                      }}
+                    >
+                      {sendError}
+                    </p>
+                  )}
 
                   <button
                     type="submit"
@@ -2088,7 +2150,7 @@ function Footer() {
                 className="text-white text-sm"
                 style={{ fontFamily: "'Open Sans', sans-serif" }}
               >
-                info@athostrades.com
+                <a href="mailto:menaka@athostrades.com" className="text-white hover:underline">info@athostrades.com</a>
               </p>
             </div>
           </div>

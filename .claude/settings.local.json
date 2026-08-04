@@ -3,7 +3,12 @@
     "allow": [
       "PowerShell(cd \"C:\\\\Users\\\\admin\\\\Documents\\\\Git\\\\Athostrade\"; pnpm approve-builds --yes 2>&1; Write-Host \"EXIT:$LASTEXITCODE\")",
       "PowerShell(cd \"C:\\\\Users\\\\admin\\\\Documents\\\\Git\\\\Athostrade\"; $env:FORCE_COLOR=0; pnpm dev)",
-      "Read(//c/Users/admin/AppData/Local/Temp/claude/C--Users-admin-Documents-Git-Athostrade/ccd627ce-3143-46de-b801-1f5810b47a6d/tasks/**)"
+      "Read(//c/Users/admin/AppData/Local/Temp/claude/C--Users-admin-Documents-Git-Athostrade/ccd627ce-3143-46de-b801-1f5810b47a6d/tasks/**)",
+      "PowerShell($env:COREPACK_ENABLE_DOWNLOAD_PROMPT='0'; corepack pnpm build)",
+      "PowerShell($env:COREPACK_ENABLE_DOWNLOAD_PROMPT='0'; corepack pnpm build 2>&1 | Select-Object -Last 6)",
+      "PowerShell($env:COREPACK_ENABLE_DOWNLOAD_PROMPT='0'; corepack pnpm build 2>&1 | Select-Object -Last 3)",
+      "Bash(curl -s -o /tmp/fs.txt -w \"HTTP %{http_code}\\\\n\" -X POST https://formspree.io/f/xljrrwne -H \"Content-Type: application/json\" -H \"Accept: application/json\" -d '{\"name\":\"connectivity check\",\"email\":\"noreply@example.com\",\"message\":\"ignore\",\"_gotcha\":\"bot\"}')",
+      "Read(//tmp/**)"
     ]
   }
 }
