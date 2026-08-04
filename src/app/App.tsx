@@ -328,6 +328,7 @@ const NAV_LINKS = [
   { label: "About", id: "about" },
   { label: "Core Activities", id: "core-activities" },
   { label: "Partnership Network", id: "partnership-network" },
+  { label: "Our Approach", id: "how-we-work" },
   { label: "Contact", id: "contact" },
 ] as const;
 
@@ -1192,7 +1193,7 @@ function WhyAthos() {
       <div className="max-w-[1080px] mx-auto px-4 sm:px-8">
         {/* Header */}
         <Reveal className="text-center mb-12">
-          <SectionLabel text="Why Athos" />
+          <SectionLabel text="Partnership Network" />
           <BlurHeading
             className="atg-gradient-animate mt-3 text-[28px] sm:text-[34px] lg:text-[40px] font-medium leading-[1.3] bg-clip-text text-transparent"
             style={{
@@ -1272,6 +1273,8 @@ function HowWeWork() {
 
   return (
     <section
+      id="how-we-work"
+      data-section
       className="py-16 lg:py-24 relative overflow-hidden"
       style={{ background: "linear-gradient(135deg, #02086a 0%, #041a7a 50%, #061f94 100%)" }}
     >
